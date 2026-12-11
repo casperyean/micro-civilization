@@ -1,0 +1,14 @@
+# 本機 SQLite 資料庫與暫存檔
+data/*.db
+data/*.db-wal
+data/*.db-shm
+data/*.sqlite
+*.log
+
+# 系統與編輯器暫存檔
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+node_modules/

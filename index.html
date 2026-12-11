@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>微文明：帝國崛起 — 簡化版文明策略遊戲</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <!-- ================= 主選單畫面 ================= -->
+  <div id="title-screen" class="fullscreen-overlay">
+    <div class="title-card">
+      <div class="title-emblem">👑</div>
+      <h1>微文明：帝國崛起</h1>
+      <p class="title-tagline">開拓疆土 ・ 雙軌生產 ・ 陸海空商貿 ・ 宗教政體 ・ 帝國爭霸</p>
+
+      <!-- 帳號登入區塊（Google / 微信 / 訪客獨立存檔） -->
+      <div id="auth-bar" class="auth-bar"></div>
+
+      <div class="title-buttons">
+        <button id="btn-title-new" class="hero-btn primary">⚔️ 開始新遊戲</button>
+        <button id="btn-title-load" class="hero-btn secondary">📂 讀取進度</button>
+      </div>
+      <div id="title-save-info" class="save-summary-box"></div>
+    </div>
+  </div>
+
+  <!-- ================= SQLite 多槽位存檔管理視窗 ================= -->
+  <div id="saves-modal" class="modal hidden" style="z-index:260;">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h2 id="saves-modal-title">💾 本機 SQLite 存檔管理</h2>
+        <button class="icon-btn modal-close" data-close="saves-modal">✕</button>
+      </div>
+      <div class="modal-body" id="saves-modal-body"></div>
+    </div>
+  </div>
+
+  <!-- ================= 帳號登入彈窗 (Google / 微信) ================= -->
+  <div id="auth-modal" class="modal hidden" style="z-index:260;">
+    <div class="modal-content modal-small">
+      <div class="modal-header">
+        <h2 id="auth-modal-title">🔑 帳號登入</h2>
+        <button class="icon-btn modal-close" data-close="auth-modal">✕</button>
+      </div>
+      <div class="modal-body" id="auth-modal-body"></div>
+    </div>
+  </div>
+
+  <!-- ================= 開局設定畫面 ================= -->
+  <div id="setup-screen" class="fullscreen-overlay hidden">
+    <div class="setup-card">
+      <div class="setup-header">
+        <h2>🌍 建立新文明征程</h2>
+        <button id="btn-setup-back" class="top-btn">← 返回主選單</button>
+      </div>
+      <div class="setup-grid">
+        <!-- 左欄：基本設定 -->
+        <div class="setup-col">
+          <div class="form-group">
+            <label for="input-player-name">👑 玩家姓名 / 領袖稱號</label>
+            <input type="text" id="input-player-name" value="開國君主" maxlength="16" placeholder="請輸入您的領袖姓名" />
+          </div>
+
+          <div class="form-group">
+            <label>🗺️ 地圖大小</label>
+            <div class="option-pills" id="opt-map-size"></div>
+          </div>
+
+          <div class="form-group">
+            <label>⚔️ 遊戲難度</label>
+            <div class="option-pills" id="opt-difficulty"></div>
+          </div>
+
+          <div class="form-group">
+            <label>⏳ 每回合時間刻度（遊戲節奏）</label>
+            <div class="option-pills" id="opt-game-speed"></div>
+          </div>
+        </div>
+
+        <!-- 右欄：選擇國家與簡介 -->
+        <div class="setup-col">
+          <div class="form-group">
+            <label>🏛️ 選擇您的文明國家（點擊查看優勢與特殊兵種）</label>
+            <div class="civ-selector-grid" id="opt-civ-list"></div>
+          </div>
+
+          <div class="civ-detail-card" id="setup-civ-detail"></div>
+        </div>
+      </div>
+      <div class="setup-footer">
+        <button id="btn-start-match" class="hero-btn primary">🚀 正式啟程，建立帝國！</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= 頂部資源與狀態列 ================= -->
+  <header id="top-bar">
+    <div class="top-left">
+      <div class="civ-badge" id="player-civ-badge">
+        <span class="civ-dot" id="player-civ-dot"></span>
+        <span id="player-civ-name">華夏帝國</span>
+      </div>
+      <div class="stat-pill" title="國庫金幣與每回合淨收入">
+        <span class="stat-icon">🪙</span>
+        <span id="stat-gold">50</span>
+        <span class="stat-delta" id="stat-gold-delta">(+0)</span>
+      </div>
+      <div class="stat-pill clickable" id="btn-tech-bar" title="點擊開啟 5 時代科技樹">
+        <span class="stat-icon">🔬</span>
+        <span id="stat-science">+0</span>
+        <span class="tech-mini" id="current-tech-label">選擇科技</span>
+      </div>
+      <div class="stat-pill clickable" id="btn-society-bar" title="點擊查看宗教、意識形態與聖人機率">
+        <span class="stat-icon">🏛️</span>
+        <span id="stat-culture">+0</span>
+        <span class="saint-mini" id="stat-saint-chance">🌟 1.5%</span>
+      </div>
+      <div class="stat-pill clickable" id="btn-cities-bar" title="點擊開啟國家總覽面板">
+        <span class="stat-icon">🏙️</span>
+        <span id="stat-cities">0 城 / 0 人口</span>
+      </div>
+    </div>
+
+    <div class="top-right">
+      <button class="top-btn primary" id="btn-open-tech">🔬 科技樹</button>
+      <button class="top-btn gold-outline" id="btn-open-nation">📊 國家</button>
+      <button class="top-btn gold-outline" id="btn-open-policies">📜 制度</button>
+      <button class="top-btn gold-outline" id="btn-open-officials">🎖️ 官員</button>
+      <button class="top-btn gold-outline" id="btn-open-trade">🐫 貿易</button>
+      <button class="top-btn gold-outline" id="btn-open-society">🕊️ 宗教</button>
+      <button class="top-btn" id="btn-next-unit" title="切換到下一個可行動單位 (Tab)">🧭 下個單位</button>
+      <button class="top-btn" id="btn-save" title="儲存進度到瀏覽器">💾 存檔</button>
+      <button class="top-btn" id="btn-load" title="讀取存檔">📂 讀檔</button>
+      <button class="top-btn" id="btn-help">📖 指南</button>
+      <button class="top-btn danger" id="btn-back-title">🏠 主選單</button>
+      <div class="turn-display">
+        <span id="turn-number">第 1 回合</span>
+        <span id="turn-year">西元前 4000 年</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- ================= 主地圖畫布 ================= -->
+  <main id="game-container">
+    <canvas id="map-canvas"></canvas>
+
+    <div id="map-controls">
+      <button id="btn-zoom-in" title="放大">+</button>
+      <button id="btn-zoom-out" title="縮小">−</button>
+      <button id="btn-center-capital" title="回到首都">🏠</button>
+    </div>
+
+    <div id="tile-tooltip" class="hidden"></div>
+
+    <!-- 左下角：選中單位 / 城市 / 地塊面板 -->
+    <aside id="selection-panel" class="panel hidden">
+      <div class="panel-header">
+        <div>
+          <h3 id="sel-title">標題</h3>
+          <div id="sel-subtitle" class="subtitle">副標題</div>
+        </div>
+        <button id="btn-close-panel" class="icon-btn" title="關閉">✕</button>
+      </div>
+      <div id="sel-body" class="panel-body"></div>
+      <div id="sel-actions" class="panel-actions"></div>
+    </aside>
+
+    <!-- 右上角：事件日誌 -->
+    <aside id="event-log" class="panel">
+      <div class="log-title">📜 帝國日誌</div>
+      <div id="log-list"></div>
+    </aside>
+
+    <!-- 右下角：小地圖與結束回合按鈕 -->
+    <div id="bottom-right">
+      <div id="minimap-wrap" class="panel">
+        <canvas id="minimap-canvas" width="220" height="150"></canvas>
+      </div>
+      <button id="btn-end-turn" class="end-turn-btn">
+        <span class="end-turn-main" id="end-turn-text">結束回合</span>
+        <span class="end-turn-sub" id="end-turn-sub">Enter / 空白鍵</span>
+      </button>
+    </div>
+  </main>
+
+  <!-- ================= 科技樹視窗 (5時代 22項科技) ================= -->
+  <div id="tech-modal" class="modal hidden">
+    <div class="modal-content modal-xl">
+      <div class="modal-header">
+        <h2>🔬 文明科技樹（7 時代 ・ 84 項科技 — 滑鼠移至科技高亮走向）</h2>
+        <div class="modal-header-info" id="tech-modal-status"></div>
+        <button class="icon-btn modal-close" data-close="tech-modal">✕</button>
+      </div>
+      <div class="tech-tree-scroll">
+        <div id="tech-tree-canvas-wrap">
+          <svg id="tech-lines-svg"></svg>
+          <div id="tech-columns"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= 宗教、意識形態與聖人視窗 ================= -->
+  <div id="society-modal" class="modal hidden">
+    <div class="modal-content modal-wide">
+      <div class="modal-header">
+        <h2>🕊️ 宗教信仰 ・ 意識形態 ・ 聖人殿堂</h2>
+        <div class="modal-header-info" id="society-modal-status"></div>
+        <button class="icon-btn modal-close" data-close="society-modal">✕</button>
+      </div>
+      <div class="modal-body" id="society-modal-body"></div>
+    </div>
+  </div>
+
+  <!-- ================= 城市建築概況圖與治理數據視窗 ================= -->
+  <div id="city-detail-modal" class="modal hidden">
+    <div class="modal-content modal-wide">
+      <div class="modal-header">
+        <h2 id="city-detail-title">🏙️ 城市詳情與建築概況</h2>
+        <div class="modal-header-info" id="city-detail-subtitle"></div>
+        <button class="icon-btn modal-close" data-close="city-detail-modal">✕</button>
+      </div>
+      <div class="modal-body city-detail-body">
+        <div class="skyline-wrap">
+          <canvas id="city-skyline-canvas" width="960" height="220"></canvas>
+          <div class="skyline-caption" id="skyline-caption">城市建築全景概況圖</div>
+        </div>
+        <div id="city-metrics-dashboard"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= 制度與政策分支視窗 ================= -->
+  <div id="policies-modal" class="modal hidden">
+    <div class="modal-content modal-wide">
+      <div class="modal-header">
+        <h2>📜 國家制度與政策分支（科技解鎖能力，制度決定方向）</h2>
+        <div class="modal-header-info" id="policies-modal-status"></div>
+        <button class="icon-btn modal-close" data-close="policies-modal">✕</button>
+      </div>
+      <div class="modal-body" id="policies-modal-body"></div>
+    </div>
+  </div>
+
+  <!-- ================= 國家總覽面板（人口、出生率、失業、文化、世界遺產、軍隊明細） ================= -->
+  <div id="nation-modal" class="modal hidden">
+    <div class="modal-content modal-wide">
+      <div class="modal-header">
+        <h2 id="nation-modal-title">📊 帝國國家總覽面板</h2>
+        <div class="modal-header-info" id="nation-modal-status"></div>
+        <button class="icon-btn modal-close" data-close="nation-modal">✕</button>
+      </div>
+      <div class="modal-body" id="nation-modal-body"></div>
+    </div>
+  </div>
+
+  <!-- ================= 官員內閣視窗（聖人與英雄任職） ================= -->
+  <div id="officials-modal" class="modal hidden">
+    <div class="modal-content modal-wide">
+      <div class="modal-header">
+        <h2>🎖️ 帝國官員內閣與城主任命（聖人・英雄出仕）</h2>
+        <div class="modal-header-info" id="officials-modal-status"></div>
+        <button class="icon-btn modal-close" data-close="officials-modal">✕</button>
+      </div>
+      <div class="modal-body" id="officials-modal-body"></div>
+    </div>
+  </div>
+
+  <!-- ================= 歷史隨機事件彈窗 ================= -->
+  <div id="event-modal" class="modal hidden">
+    <div class="modal-content modal-small">
+      <div class="modal-header">
+        <h2 id="event-modal-title">⚡ 歷史事件</h2>
+        <button class="icon-btn modal-close" data-close="event-modal">✕</button>
+      </div>
+      <div class="modal-body" id="event-modal-body" style="text-align:center;"></div>
+      <div class="modal-footer">
+        <button class="top-btn primary modal-close" data-close="event-modal">確認並因應</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= 貿易總覽視窗 ================= -->
+  <div id="trade-modal" class="modal hidden">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h2>🐫 帝國貿易路線與航運總覽</h2>
+        <div class="modal-header-info" id="trade-modal-status"></div>
+        <button class="icon-btn modal-close" data-close="trade-modal">✕</button>
+      </div>
+      <div class="modal-body" id="trade-modal-body"></div>
+    </div>
+  </div>
+
+  <!-- ================= 聖人降臨通知彈窗 ================= -->
+  <div id="saint-modal" class="modal hidden">
+    <div class="modal-content modal-small">
+      <div class="modal-header">
+        <h2>🌟 聖人降臨帝國！</h2>
+        <button class="icon-btn modal-close" data-close="saint-modal">✕</button>
+      </div>
+      <div class="modal-body" id="saint-modal-body" style="text-align:center;"></div>
+      <div class="modal-footer">
+        <button class="top-btn primary modal-close" data-close="saint-modal">敬迎聖人啟示</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= 遊戲百科與指南視窗（5 大分頁） ================= -->
+  <div id="help-modal" class="modal hidden">
+    <div class="modal-content modal-wide">
+      <div class="modal-header">
+        <h2>📖 文明百科全書與遊玩指南</h2>
+        <div class="help-tabs" id="help-tabs">
+          <button class="top-btn primary" data-help-tab="basics">🎮 操作</button>
+          <button class="top-btn" data-help-tab="terrains">🗺️ 地形</button>
+          <button class="top-btn" data-help-tab="resources">💎 資源</button>
+          <button class="top-btn" data-help-tab="units">⚔️ 軍隊</button>
+          <button class="top-btn" data-help-tab="buildings">🏛️ 建築奇觀</button>
+        </div>
+        <button class="icon-btn modal-close" data-close="help-modal">✕</button>
+      </div>
+      <div class="modal-body help-body" id="help-modal-body"></div>
+    </div>
+  </div>
+
+  <!-- ================= 勝利 / 失敗結算視窗 ================= -->
+  <div id="gameover-modal" class="modal hidden">
+    <div class="modal-content modal-small">
+      <div class="modal-header">
+        <h2 id="gameover-title">🏆 文明勝利！</h2>
+      </div>
+      <div class="modal-body" id="gameover-body"></div>
+      <div class="modal-footer">
+        <button class="top-btn" id="btn-continue-play">繼續探索</button>
+        <button class="top-btn primary" id="btn-restart-from-end">返回主選單</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/data.js"></script>
+  <script src="js/buildings_loader.js"></script>
+  <script src="js/hex.js"></script>
+  <script src="js/game.js"></script>
+  <script src="js/renderer.js"></script>
+  <script src="js/ui.js"></script>
+</body>
+</html>

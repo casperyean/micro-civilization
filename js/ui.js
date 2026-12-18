@@ -9,7 +9,10 @@ class GameUI {
     this.minimap = document.getElementById('minimap-canvas');
     this.renderer = new MapRenderer(this.canvas, this.minimap, this.game);
 
-    // 帳號系統與本機 SQLite 伺服器連線狀態
+    // 帳號系統：支援 Firebase 雲端 Google 登入 / 本機 SQLite / 瀏覽器離線模式
+    this.cloudOnline = false;
+    this.cloudUser = null;
+    this.cloudSaves = [];
     this.serverOnline = false;
     this.authToken = localStorage.getItem('mini_civ_token') || null;
     this.currentAccount = this.loadAccount();
@@ -40,6 +43,7 @@ class GameUI {
     this.bindEvents();
     this.renderTitleScreen();
     this.initBackendConnection();
+    this.initFirebaseConnection();
 
     this.lastFrame = performance.now();
     requestAnimationFrame((t) => this.loop(t));
@@ -89,8 +93,61 @@ class GameUI {
     } catch { this.serverSaves = []; }
   }
 
+  async initFirebaseConnection() {
+    if (!window.FirebaseClient || !window.FirebaseClient.isConfigured()) return;
+    try {
+      const ok = await window.FirebaseClient.init(async (user) => {
+        this.cloudOnline = true;
+        this.cloudUser = user || null;
+        if (user) {
+          this.currentAccount = {
+            id: user.uid,
+            provider: 'google',
+            handle: user.email || user.uid,
+            name: user.displayName || (user.email ? user.email.split('@')[0] : 'Google 領袖'),
+            photoURL: user.photoURL || '',
+            isCloud: true
+          };
+          this.setupDraft.playerName = this.currentAccount.name;
+          await this.refreshCloudSaves();
+        } else {
+          this.cloudSaves = [];
+          if (this.currentAccount && this.currentAccount.isCloud) {
+            this.currentAccount = null;
+          }
+        }
+        if (!document.getElementById('title-screen').classList.contains('hidden')) {
+          this.renderTitleScreen();
+        } else {
+          this.renderAuthBar();
+        }
+      });
+      if (ok) {
+        this.cloudOnline = true;
+        if (!document.getElementById('title-screen').classList.contains('hidden')) {
+          this.renderTitleScreen();
+        }
+      }
+    } catch (err) {
+      console.warn('Firebase 初始化失敗：', err);
+    }
+  }
+
+  async refreshCloudSaves() {
+    if (!this.cloudUser || !window.FirebaseClient) { this.cloudSaves = []; return; }
+    try {
+      this.cloudSaves = await window.FirebaseClient.listSaves(this.cloudUser.uid);
+    } catch (err) {
+      console.warn('讀取雲端存檔清單失敗：', err);
+      this.cloudSaves = [];
+    }
+  }
+
   async openSavesModal(mode = 'manage') {
-    if (!this.serverOnline || !this.authToken) {
+    const useCloud = !!(this.cloudUser && window.FirebaseClient);
+    const useServer = !useCloud && !!(this.serverOnline && this.authToken);
+
+    if (!useCloud && !useServer) {
       if (mode === 'save') {
         this.game.saveToStorage(this.currentAccount ? this.currentAccount.id : null);
         this.game.addLog('💾 遊戲進度已儲存至瀏覽器！', 'good');
@@ -100,20 +157,26 @@ class GameUI {
       }
       return;
     }
-    await this.refreshServerSaves();
+
+    if (useCloud) await this.refreshCloudSaves();
+    else await this.refreshServerSaves();
+
+    const saves = useCloud ? this.cloudSaves : this.serverSaves;
     const modal = document.getElementById('saves-modal');
     const inGame = document.getElementById('title-screen').classList.contains('hidden');
-    document.getElementById('saves-modal-title').textContent = mode === 'save' ? '💾 儲存至本機 SQLite 資料庫' : '📂 本機 SQLite 存檔槽位管理';
+    document.getElementById('saves-modal-title').textContent = useCloud
+      ? (mode === 'save' ? '☁️ 儲存至 Google 雲端存檔 (Firestore)' : '☁️ Google 雲端存檔管理')
+      : (mode === 'save' ? '💾 儲存至本機 SQLite 資料庫' : '📂 本機 SQLite 存檔槽位管理');
 
     const saveFormHtml = inGame ? `
       <div style="display:flex;gap:8px;margin-bottom:14px;">
         <input type="text" id="input-save-slot" value="存檔_${this.game.turn}回合" maxlength="24"
           style="flex:1;padding:8px 11px;border-radius:8px;border:1px solid rgba(148,163,184,0.4);background:#1e293b;color:#fff;font-family:inherit;" />
-        <button class="top-btn primary" id="btn-do-db-save">💾 寫入資料庫</button>
+        <button class="top-btn primary" id="btn-do-db-save">${useCloud ? '☁️ 上傳雲端存檔' : '💾 寫入資料庫'}</button>
       </div>` : '';
 
-    const listHtml = this.serverSaves.length > 0
-      ? this.serverSaves.map(s => `
+    const listHtml = saves.length > 0
+      ? saves.map(s => `
           <div class="official-row">
             <div>
               <div style="font-weight:700;color:#fde68a;">${s.civ_icon} ${s.slot_name} <span style="font-size:11px;color:#94a3b8;">(${s.civ_name} ・ ${s.player_name})</span></div>
@@ -124,22 +187,31 @@ class GameUI {
               <button class="top-btn danger" data-db-del="${s.id}">刪除</button>
             </div>
           </div>`).join('')
-      : '<div style="color:#94a3b8;padding:12px 0;">此帳號在 SQLite 資料庫尚無任何存檔。</div>';
+      : `<div style="color:#94a3b8;padding:12px 0;">此帳號在${useCloud ? '雲端' : ' SQLite 資料庫'}尚無任何存檔。</div>`;
 
     const body = document.getElementById('saves-modal-body');
-    body.innerHTML = `${saveFormHtml}<div class="prod-section-title" style="margin-top:0;">🗄️ 資料庫存檔列表（共 ${this.serverSaves.length} 筆）</div>${listHtml}`;
+    body.innerHTML = `${saveFormHtml}<div class="prod-section-title" style="margin-top:0;">${useCloud ? '☁️ 雲端存檔列表' : '🗄️ 資料庫存檔列表'}（共 ${saves.length} 筆）</div>${listHtml}`;
 
     const doSaveBtn = document.getElementById('btn-do-db-save');
     if (doSaveBtn) {
       doSaveBtn.onclick = async () => {
         const slotName = document.getElementById('input-save-slot').value.trim() || '快速存檔';
+        doSaveBtn.disabled = true;
         try {
           const payload = this.game.exportSaveData();
-          await this.apiFetch('/api/saves', { method: 'POST', body: JSON.stringify({ slotName, summary: payload.summary, payload }) });
-          this.game.addLog(`💾 已寫入 SQLite 資料庫存檔：【${slotName}】！`, 'good');
+          if (useCloud) {
+            await window.FirebaseClient.saveGame(this.cloudUser.uid, slotName, payload.summary, payload);
+            this.game.addLog(`☁️ 已上傳 Google 雲端存檔：【${slotName}】！`, 'good');
+          } else {
+            await this.apiFetch('/api/saves', { method: 'POST', body: JSON.stringify({ slotName, summary: payload.summary, payload }) });
+            this.game.addLog(`💾 已寫入 SQLite 資料庫存檔：【${slotName}】！`, 'good');
+          }
           this.renderLog();
           await this.openSavesModal(mode);
-        } catch (err) { alert('存檔失敗：' + err.message); }
+        } catch (err) {
+          alert('存檔失敗：' + err.message);
+          doSaveBtn.disabled = false;
+        }
       };
     }
 
@@ -147,15 +219,19 @@ class GameUI {
       btn.onclick = async () => {
         try {
           await BuildingLoader.ensureLoaded();
-          const res = await this.apiFetch(`/api/saves/${btn.dataset.dbLoad}`);
-          if (this.game.importSaveData(res.save.payload)) {
+          const saveObj = useCloud
+            ? await window.FirebaseClient.loadSave(this.cloudUser.uid, btn.dataset.dbLoad)
+            : (await this.apiFetch(`/api/saves/${btn.dataset.dbLoad}`)).save;
+          if (this.game.importSaveData(saveObj.payload)) {
             modal.classList.add('hidden');
             document.getElementById('title-screen').classList.add('hidden');
             document.getElementById('setup-screen').classList.add('hidden');
             this.clearSelection();
-            this.game.addLog(`📂 已從 SQLite 資料庫載入存檔【${res.save.slot_name}】！`, 'good');
+            this.game.addLog(`📂 已從${useCloud ? ' Google 雲端' : ' SQLite 資料庫'}載入存檔【${saveObj.slot_name}】！`, 'good');
             this.refreshAllUI();
             this.centerOnPlayer();
+            window.AudioManager?.syncWithGame(this.game);
+            this.refreshAudioUI();
           }
         } catch (err) { alert('讀取失敗：' + err.message); }
       };
@@ -163,10 +239,11 @@ class GameUI {
 
     body.querySelectorAll('[data-db-del]').forEach(btn => {
       btn.onclick = async () => {
-        if (!confirm('確定要從 SQLite 資料庫永久刪除此存檔？')) return;
-        await this.apiFetch(`/api/saves/${btn.dataset.dbDel}`, { method: 'DELETE' });
+        if (!confirm(`確定要從${useCloud ? '雲端' : ' SQLite 資料庫'}永久刪除此存檔？`)) return;
+        if (useCloud) await window.FirebaseClient.deleteSave(this.cloudUser.uid, btn.dataset.dbDel);
+        else await this.apiFetch(`/api/saves/${btn.dataset.dbDel}`, { method: 'DELETE' });
         await this.openSavesModal(mode);
-        this.renderTitleScreen();
+        if (!document.getElementById('title-screen').classList.contains('hidden')) this.renderTitleScreen();
       };
     });
 
@@ -193,28 +270,39 @@ class GameUI {
 
   renderAuthBar() {
     const bar = document.getElementById('auth-bar');
-    const dbBadge = this.serverOnline
-      ? '<span style="color:#4ade80;font-size:11px;font-weight:700;">🟢 本機 SQLite 資料庫已連線</span>'
-      : '<span style="color:#94a3b8;font-size:11px;">⚪ 離線瀏覽器模式（執行 start_game.bat 可啟用 SQLite 資料庫）</span>';
+    const fbConfigured = !!(window.FirebaseClient && window.FirebaseClient.isConfigured());
+    const dbBadge = this.cloudOnline || fbConfigured
+      ? '<span style="color:#60a5fa;font-size:11px;font-weight:700;">☁️ Firebase Google 雲端登入已啟用</span>'
+      : this.serverOnline
+        ? '<span style="color:#4ade80;font-size:11px;font-weight:700;">🟢 本機 SQLite 資料庫已連線</span>'
+        : '<span style="color:#94a3b8;font-size:11px;">⚪ 離線瀏覽器模式（設定 Firebase 可啟用 Google 雲端登入）</span>';
 
     if (this.currentAccount) {
       const p = this.currentAccount.provider;
       const bg = p === 'google' ? '#2563eb' : p === 'wechat' ? '#07c160' : '#d97706';
-      const tag = p === 'google' ? 'Google 帳號' : p === 'wechat' ? '微信帳號' : '本機帳號';
+      const tag = this.currentAccount.isCloud ? 'Google 雲端帳號' : (p === 'google' ? 'Google 帳號' : p === 'wechat' ? '微信帳號' : '本機帳號');
+      const avatarHtml = this.currentAccount.photoURL
+        ? `<img src="${this.currentAccount.photoURL}" alt="" style="width:34px;height:34px;border-radius:50%;object-fit:cover;border:1px solid rgba(255,255,255,0.35);" referrerpolicy="no-referrer" />`
+        : `<div class="auth-avatar" style="background:${bg}">${this.currentAccount.name.slice(0, 1)}</div>`;
       bar.innerHTML = `
         <div style="margin-bottom:6px;text-align:right;">${dbBadge}</div>
         <div class="auth-logged-in">
           <div class="auth-user-pill">
-            <div class="auth-avatar" style="background:${bg}">${this.currentAccount.name.slice(0, 1)}</div>
+            ${avatarHtml}
             <div>
               <div style="font-weight:700;color:#f8fafc;">${this.currentAccount.name}</div>
-              <div style="font-size:11px;color:#94a3b8;">${tag} (${this.currentAccount.handle}) ・ 專屬存檔已啟用</div>
+              <div style="font-size:11px;color:#94a3b8;">${tag} (${this.currentAccount.handle}) ・ ${this.currentAccount.isCloud ? '雲端存檔已同步' : '專屬存檔已啟用'}</div>
             </div>
           </div>
           <button class="top-btn" id="btn-auth-logout">登出</button>
         </div>
       `;
       document.getElementById('btn-auth-logout').onclick = async () => {
+        if (this.cloudUser && window.FirebaseClient) {
+          try { await window.FirebaseClient.signOut(); } catch {}
+          this.cloudUser = null;
+          this.cloudSaves = [];
+        }
         if (this.serverOnline && this.authToken) {
           try { await this.apiFetch('/api/auth/logout', { method: 'POST' }); } catch {}
         }
@@ -228,13 +316,29 @@ class GameUI {
         <div style="margin-bottom:8px;">${dbBadge}</div>
         <div class="auth-btn-row">
           ${this.serverOnline ? '<button class="oauth-btn" id="btn-login-local" style="background:#b45309;color:#fff;flex:1 1 100%;">🔑 本機帳號登入 / 註冊 (SQLite)</button>' : ''}
-          <button class="oauth-btn google" id="btn-login-google">🔵 Google 帳號登入</button>
+          <button class="oauth-btn google" id="btn-login-google">🔵 Google 帳號登入${fbConfigured ? '（雲端同步）' : ''}</button>
           <button class="oauth-btn wechat" id="btn-login-wechat">💬 微信帳號登入</button>
         </div>
       `;
       const localBtn = document.getElementById('btn-login-local');
       if (localBtn) localBtn.onclick = () => this.openAuthModal('local');
-      document.getElementById('btn-login-google').onclick = () => this.openAuthModal('google');
+      document.getElementById('btn-login-google').onclick = async () => {
+        if (fbConfigured) {
+          const btn = document.getElementById('btn-login-google');
+          btn.disabled = true;
+          btn.textContent = '⏳ 正在開啟 Google 登入...';
+          try {
+            await window.FirebaseClient.signInWithGoogle();
+          } catch (err) {
+            if (err?.code !== 'auth/popup-closed-by-user') {
+              alert('Google 登入失敗：' + (err?.message || err));
+            }
+            this.renderAuthBar();
+          }
+        } else {
+          this.openAuthModal('google');
+        }
+      };
       document.getElementById('btn-login-wechat').onclick = () => this.openAuthModal('wechat');
     }
   }
@@ -308,6 +412,18 @@ class GameUI {
 
     const loadBtn = document.getElementById('btn-title-load');
     const infoBox = document.getElementById('title-save-info');
+
+    if (this.cloudUser) {
+      if (this.cloudSaves.length > 0) {
+        const latest = this.cloudSaves[0];
+        loadBtn.disabled = false;
+        infoBox.innerHTML = `<strong>☁️ Google 雲端存檔（共 ${this.cloudSaves.length} 筆）：</strong><br/>最新：${latest.civ_icon} ${latest.slot_name}（${latest.civ_name}）・ 第 ${latest.turn} 回合（${latest.year_str}）`;
+      } else {
+        loadBtn.disabled = true;
+        infoBox.textContent = '此 Google 帳號尚無雲端存檔，開始遊戲後點擊頂部「💾 存檔」即可同步至雲端！';
+      }
+      return;
+    }
 
     if (this.serverOnline && this.authToken) {
       if (this.serverSaves.length > 0) {

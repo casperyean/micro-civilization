@@ -540,3 +540,92 @@ body {
 ::-webkit-scrollbar { width: 6px; height: 6px; }
 ::-webkit-scrollbar-track { background: rgba(15, 23, 42, 0.5); }
 ::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.35); border-radius: 999px; }
+
+/* ================= 音樂與音效設定浮窗 ================= */
+.audio-popover {
+  position: fixed;
+  top: 56px;
+  right: 16px;
+  width: 280px;
+  background: rgba(15, 23, 42, 0.96);
+  border: 1px solid rgba(250, 204, 21, 0.38);
+  border-radius: 12px;
+  padding: 14px 16px;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(10px);
+  z-index: 280;
+  color: #e2e8f0;
+  font-size: 13px;
+}
+.audio-pop-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-weight: 700;
+  color: #fde047;
+  margin-bottom: 12px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.2);
+}
+.audio-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 4px;
+}
+.audio-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  user-select: none;
+}
+.audio-toggle input[type="checkbox"] {
+  accent-color: #eab308;
+  width: 15px;
+  height: 15px;
+  cursor: pointer;
+}
+.audio-val {
+  font-size: 12px;
+  color: #94a3b8;
+  font-variant-numeric: tabular-nums;
+}
+.audio-slider {
+  width: 100%;
+  accent-color: #eab308;
+  cursor: pointer;
+}
+.audio-track-box {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(148, 163, 184, 0.2);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.audio-track-box label {
+  font-size: 12px;
+  color: #cbd5e1;
+  font-weight: 600;
+}
+.audio-track-box select {
+  width: 100%;
+  background: rgba(30, 41, 59, 0.95);
+  color: #f8fafc;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  border-radius: 8px;
+  padding: 6px 8px;
+  font-size: 12.5px;
+  outline: none;
+}
+.audio-now-playing {
+  font-size: 11.5px;
+  color: #86efac;
+  margin-top: 2px;
+}
+.audio-credit {
+  font-size: 10.5px;
+  color: #64748b;
+  line-height: 1.35;
+}

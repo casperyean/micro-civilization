@@ -132,6 +132,7 @@
       <button class="top-btn" id="btn-next-unit" title="切換到下一個可行動單位 (Tab)">🧭 下個單位</button>
       <button class="top-btn" id="btn-save" title="儲存進度到瀏覽器">💾 存檔</button>
       <button class="top-btn" id="btn-load" title="讀取存檔">📂 讀檔</button>
+      <button class="top-btn" id="btn-audio" title="背景音樂與音效設定">🔊 音效</button>
       <button class="top-btn" id="btn-help">📖 指南</button>
       <button class="top-btn danger" id="btn-back-title">🏠 主選單</button>
       <div class="turn-display">
@@ -339,8 +340,47 @@
     </div>
   </div>
 
+  <!-- ================= 音樂與音效設定浮窗 ================= -->
+  <div id="audio-popover" class="audio-popover hidden">
+    <div class="audio-pop-header">
+      <span>🎵 音樂與音效設定</span>
+      <button class="icon-btn" id="btn-close-audio" title="關閉">✕</button>
+    </div>
+    <div class="audio-row">
+      <label class="audio-toggle">
+        <input type="checkbox" id="chk-bgm-enabled" checked />
+        <span>背景音樂 (BGM)</span>
+      </label>
+      <span class="audio-val" id="val-bgm-vol">32%</span>
+    </div>
+    <input type="range" id="rng-bgm-vol" min="0" max="100" value="32" class="audio-slider" />
+
+    <div class="audio-row" style="margin-top:10px;">
+      <label class="audio-toggle">
+        <input type="checkbox" id="chk-sfx-enabled" checked />
+        <span>遊戲音效 (SFX)</span>
+      </label>
+      <span class="audio-val" id="val-sfx-vol">58%</span>
+    </div>
+    <input type="range" id="rng-sfx-vol" min="0" max="100" value="58" class="audio-slider" />
+
+    <div class="audio-track-box">
+      <label for="sel-bgm-track">🎼 配樂模式</label>
+      <select id="sel-bgm-track">
+        <option value="auto">自動（依時代／戰時切換）</option>
+        <option value="exploration">荒野探索（遠古・古典）</option>
+        <option value="empire">市集繁華（中古・啟蒙）</option>
+        <option value="feast">王國盛典（工業・未來）</option>
+        <option value="battle">鐵血征戰（戰爭衝突）</option>
+      </select>
+      <div class="audio-now-playing" id="audio-now-playing">♪ 待機中（點擊畫面後自動播放）</div>
+      <div class="audio-credit">無版權 CC0 配樂：RandomMind / cynicmusic (OpenGameArt)</div>
+    </div>
+  </div>
+
   <script src="js/data.js"></script>
   <script src="js/buildings_loader.js"></script>
+  <script src="js/audio.js"></script>
   <script src="js/hex.js"></script>
   <script src="js/game.js"></script>
   <script src="js/renderer.js"></script>

@@ -82,6 +82,9 @@ class GameEngine {
     this.generateMap();
     this.spawnInitialCivs(diffCfg.aiBonusWarrior);
     this.recalcAllVisibility();
+    if (typeof window !== 'undefined' && window.AudioManager) {
+      window.AudioManager.syncWithGame(this);
+    }
 
     this.addLog(`👑 ${this.settings.playerName} 統帥【${playerTemplate.name}】踏上歷史舞台！請先以移民團建城並選擇科技。`, 'good');
   }
@@ -740,6 +743,7 @@ class GameEngine {
     unit.skipped = false;
     unit.stance = null; // 移動即解除駐守或防衛狀態
     this.recalcVisibility(unit.civId);
+    if (unit.civId === 'player') this.playSfx('move');
 
     // 探險者探索獎勵
     const def = GAME_DATA.UNITS[unit.typeId];
@@ -1114,6 +1118,9 @@ class GameEngine {
     const enemyCity = this.getCityAt(targetCol, targetRow);
     const enemies = this.getUnitsAt(targetCol, targetRow).filter(u => u.civId !== attacker.civId);
     const aStats = this.getUnitCombatStats(attacker);
+    if (attacker.civId === 'player' || enemyCity?.civId === 'player' || enemies.some(e => e.civId === 'player')) {
+      this.playSfx('attack_melee');
+    }
 
     if (enemyCity && enemyCity.civId !== attacker.civId) {
       const cityDef = Math.max(6, this.getCityDefense(enemyCity) * (1 - aStats.armorPierce / 200));
@@ -1128,7 +1135,10 @@ class GameEngine {
         for (const e of enemies) this.removeUnit(e.id);
         this.captureCity(enemyCity, attacker.civId);
         attacker.col = targetCol; attacker.row = targetRow; attacker.moves = 0; attacker.attacked = true;
-        this.recalcAllVisibility(); this.checkVictory();
+        this.recalcAllVisibility();
+    if (typeof window !== 'undefined' && window.AudioManager) {
+      window.AudioManager.syncWithGame(this);
+    } this.checkVictory();
         return true;
       } else {
         attacker.hp = Math.max(0, attacker.hp - dmgToAtk);
@@ -1139,6 +1149,9 @@ class GameEngine {
           this.removeUnit(attacker.id);
         }
         this.recalcAllVisibility();
+    if (typeof window !== 'undefined' && window.AudioManager) {
+      window.AudioManager.syncWithGame(this);
+    }
         return true;
       }
     }
@@ -1158,6 +1171,9 @@ class GameEngine {
       }
       attacker.moves = Math.max(0, attacker.moves - 1); attacker.attacked = true;
       this.recalcAllVisibility();
+    if (typeof window !== 'undefined' && window.AudioManager) {
+      window.AudioManager.syncWithGame(this);
+    }
       return true;
     }
 
@@ -1194,7 +1210,10 @@ class GameEngine {
     }
 
     attacker.moves = 0; attacker.attacked = true;
-    this.recalcAllVisibility(); this.checkVictory();
+    this.recalcAllVisibility();
+    if (typeof window !== 'undefined' && window.AudioManager) {
+      window.AudioManager.syncWithGame(this);
+    } this.checkVictory();
     return true;
   }
 
@@ -1209,6 +1228,9 @@ class GameEngine {
     const enemies = this.getUnitsAt(targetCol, targetRow).filter(u => u.civId !== attacker.civId);
     const aStats = this.getUnitCombatStats(attacker);
     const atkStr = aStats.atk * (0.55 + 0.45 * (attacker.hp / 100));
+    if (attacker.civId === 'player' || enemyCity?.civId === 'player' || enemies.some(e => e.civId === 'player')) {
+      this.playSfx('attack_ranged');
+    }
 
     if (enemyCity && enemyCity.civId !== attacker.civId) {
       const cityDef = Math.max(6, this.getCityDefense(enemyCity) * (1 - aStats.armorPierce / 200));
@@ -1240,6 +1262,9 @@ class GameEngine {
     }
     attacker.moves = 0; attacker.attacked = true;
     this.recalcAllVisibility();
+    if (typeof window !== 'undefined' && window.AudioManager) {
+      window.AudioManager.syncWithGame(this);
+    }
     return true;
   }
 
@@ -1263,6 +1288,9 @@ class GameEngine {
       }
     }
     this.recalcAllVisibility();
+    if (typeof window !== 'undefined' && window.AudioManager) {
+      window.AudioManager.syncWithGame(this);
+    }
     return true;
   }
 
@@ -1343,7 +1371,10 @@ class GameEngine {
     ct.owner = city.civId; ct.cityId = city.id; ct.road = true; ct.roadLevel = 1; ct.improvement = null;
 
     this.recalcVisibility(city.civId);
-    if (city.civId === 'player') this.addLog(`🏙️ 建立新城市「${city.name}」，劃定初始城市範圍！`, 'good');
+    if (city.civId === 'player') {
+      this.addLog(`🏙️ 建立新城市「${city.name}」，劃定初始城市範圍！`, 'good');
+      this.playSfx('city_found');
+    }
     else this.addLog(`${civ.name} 建立了城市「${city.name}」。`, 'warn');
     return city;
   }
@@ -2087,7 +2118,10 @@ class GameEngine {
       const u = this.createUnit(city.civId, id, spawnPos.col, spawnPos.row);
       u.moves = 0;
       this.recalcVisibility(city.civId);
-      if (city.civId === 'player') this.addLog(`「${city.name}」花費 ${goldCost} 金幣立即徵召了 ${def.name}！`, 'good');
+      if (city.civId === 'player') {
+        this.addLog(`「${city.name}」花費 ${goldCost} 金幣立即徵召了 ${def.name}！`, 'good');
+        this.playSfx('gold');
+      }
       return true;
     } else {
       const def = GAME_DATA.BUILDINGS[id];
@@ -2097,7 +2131,10 @@ class GameEngine {
       civ.gold -= goldCost;
       city.buildings.push(id);
       if (city.prodItem && city.prodItem.kind === 'building' && city.prodItem.id === id) { city.prodItem = null; city.prodProgress = 0; }
-      if (city.civId === 'player') this.addLog(`「${city.name}」花費 ${goldCost} 金幣建成了 ${def.name}！`, 'good');
+      if (city.civId === 'player') {
+        this.addLog(`「${city.name}」花費 ${goldCost} 金幣建成了 ${def.name}！`, 'good');
+        this.playSfx('gold');
+      }
       return true;
     }
   }
@@ -2170,6 +2207,7 @@ class GameEngine {
   // 回合結算與 AI
   // ------------------------------------------
   endTurn() {
+    this.playSfx('turn_end');
     this.processCivTurn('player');
     for (const civ of Object.values(this.civs)) {
       if (!civ.isAI || !civ.alive) continue;
@@ -2213,6 +2251,9 @@ class GameEngine {
     }
 
     this.recalcAllVisibility();
+    if (typeof window !== 'undefined' && window.AudioManager) {
+      window.AudioManager.syncWithGame(this);
+    }
     this.tryTriggerRandomEvent();
     this.checkVictory();
   }
@@ -2316,7 +2357,10 @@ class GameEngine {
       civ.techProgress[civ.currentTech] = (civ.techProgress[civ.currentTech] || 0) + yields.science;
       if (civ.techProgress[civ.currentTech] >= techCost) {
         civ.techs.push(civ.currentTech);
-        if (civId === 'player') this.addLog(`🔬 科技研發完成：【${tech.name}】！解鎖：${tech.unlocksText}`, 'tech');
+        if (civId === 'player') {
+          this.addLog(`🔬 科技研發完成：【${tech.name}】！解鎖：${tech.unlocksText}`, 'tech');
+          this.playSfx('tech_complete');
+        }
         civ.currentTech = null;
       }
     }
@@ -2411,6 +2455,7 @@ class GameEngine {
             if (def.isWonder) {
               this.builtWonders[def.id] = { civId, cityName: city.name, turn: this.turn };
               this.addLog(`🏆 世界奇觀誕生！${civ.name} 於「${city.name}」建成全球唯一的【${def.icon} ${def.name}】！`, civId === 'player' ? 'good' : 'warn');
+              if (civId === 'player') this.playSfx('wonder_complete');
               if (def.id === 'great_library') {
                 const availT = Object.keys(GAME_DATA.TECHS).filter(t => this.canResearchTech(civId, t));
                 if (availT.length > 0) {
@@ -2424,6 +2469,7 @@ class GameEngine {
               }
             } else if (civId === 'player') {
               this.addLog(`🏛️ 「${city.name}」建成建築：${def.name}！`, 'good');
+              this.playSfx('build_complete');
             }
             if (def.isVictory) { this.winner = civId; this.victoryType = 'science'; }
           }
@@ -2537,8 +2583,14 @@ class GameEngine {
     for (const civ of Object.values(this.civs)) {
       civ.alive = this.cities.some(c => c.civId === civ.id) || this.units.some(u => u.civId === civ.id && u.typeId === 'settler');
     }
-    if (!this.civs['player'].alive) { this.winner = 'ai'; this.victoryType = 'defeat'; return; }
-    if (Object.values(this.civs).filter(c => c.isAI && c.alive).length === 0) { this.winner = 'player'; this.victoryType = 'conquest'; }
+    if (!this.civs['player'].alive) { this.winner = 'ai'; this.victoryType = 'defeat'; this.playSfx('defeat'); return; }
+    if (Object.values(this.civs).filter(c => c.isAI && c.alive).length === 0) { this.winner = 'player'; this.victoryType = 'conquest'; this.playSfx('victory'); }
+  }
+
+  playSfx(type) {
+    if (typeof window !== 'undefined' && window.AudioManager) {
+      window.AudioManager.playSfx(type);
+    }
   }
 
   addLog(text, type = 'info') {
@@ -2645,6 +2697,9 @@ class GameEngine {
     this.floatingTexts = []; this.pendingSaintEvent = null; this.pendingRandomEvent = null;
     this._visibleSets = {};
     this.recalcAllVisibility();
+    if (typeof window !== 'undefined' && window.AudioManager) {
+      window.AudioManager.syncWithGame(this);
+    }
     this.minimapDirty = true;
     return true;
   }

@@ -20,3 +20,9 @@ node server.js
 ```
 
 或於 Windows 直接雙擊 `start_game.bat`，然後開啟 `http://localhost:3000`。
+
+## 音樂與音效授權（CC0 無版權）
+- 背景音樂採用 **CC0 (Public Domain)** 無版權音樂，來源 [OpenGameArt.org](https://opengameart.org/)：
+  - *Medieval: Exploration* / *Medieval: Market Day* / *Medieval: King's Feast* — RandomMind (CC0)
+  - *Battle Theme A* — cynicmusic (CC0)
+- 遊戲內操作、行軍、戰鬥、建城、科技突破與回合鼓聲採用瀏覽器 Web Audio API 即時合成音效。

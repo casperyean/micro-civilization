@@ -414,6 +414,8 @@ class GameUI {
       this.selectUnit(settler);
     }
     this.refreshAllUI();
+    window.AudioManager?.syncWithGame(this.game);
+    this.refreshAudioUI();
   }
 
   async loadSavedGameAndEnter() {
@@ -426,6 +428,8 @@ class GameUI {
       this.game.addLog('📂 已成功讀取存檔，歡迎回到您的帝國！', 'good');
       this.refreshAllUI();
       this.centerOnPlayer();
+      window.AudioManager?.syncWithGame(this.game);
+      this.refreshAudioUI();
     } else {
       alert('尚未找到任何存檔記錄！');
     }
@@ -563,6 +567,7 @@ class GameUI {
     });
     document.getElementById('btn-save').addEventListener('click', () => this.openSavesModal('save'));
     document.getElementById('btn-load').addEventListener('click', () => this.openSavesModal('load'));
+    this.bindAudioControls();
 
     document.getElementById('btn-zoom-in').addEventListener('click', () => { this.renderer.zoom = Math.min(1.8, this.renderer.zoom * 1.15); });
     document.getElementById('btn-zoom-out').addEventListener('click', () => { this.renderer.zoom = Math.max(0.55, this.renderer.zoom * 0.85); });
@@ -2009,6 +2014,114 @@ class GameUI {
         path.setAttribute('stroke-width', activeLine ? '2.0' : '1.2');
         path.style.opacity = activeLine ? '0.65' : '0.22';
         svg.appendChild(path);
+      }
+    }
+  }
+
+  bindAudioControls() {
+    const am = window.AudioManager;
+    if (!am) return;
+    const btnAudio = document.getElementById('btn-audio');
+    const pop = document.getElementById('audio-popover');
+    const btnClose = document.getElementById('btn-close-audio');
+    const chkBgm = document.getElementById('chk-bgm-enabled');
+    const chkSfx = document.getElementById('chk-sfx-enabled');
+    const rngBgm = document.getElementById('rng-bgm-vol');
+    const rngSfx = document.getElementById('rng-sfx-vol');
+    const selTrack = document.getElementById('sel-bgm-track');
+
+    if (btnAudio && pop) {
+      btnAudio.addEventListener('click', (e) => {
+        e.stopPropagation();
+        pop.classList.toggle('hidden');
+        this.refreshAudioUI();
+      });
+      document.addEventListener('click', (e) => {
+        if (!pop.classList.contains('hidden') && !pop.contains(e.target) && e.target !== btnAudio) {
+          pop.classList.add('hidden');
+        }
+      });
+    }
+    if (btnClose && pop) {
+      btnClose.addEventListener('click', () => pop.classList.add('hidden'));
+    }
+    if (chkBgm) {
+      chkBgm.addEventListener('change', () => {
+        am.setBgmEnabled(chkBgm.checked);
+        this.refreshAudioUI();
+      });
+    }
+    if (chkSfx) {
+      chkSfx.addEventListener('change', () => {
+        am.setSfxEnabled(chkSfx.checked);
+        this.refreshAudioUI();
+      });
+    }
+    if (rngBgm) {
+      rngBgm.addEventListener('input', () => {
+        am.setBgmVolume(Number(rngBgm.value) / 100);
+        this.refreshAudioUI();
+      });
+    }
+    if (rngSfx) {
+      rngSfx.addEventListener('input', () => {
+        am.setSfxVolume(Number(rngSfx.value) / 100);
+        this.refreshAudioUI();
+      });
+      rngSfx.addEventListener('change', () => am.playSfx('select'));
+    }
+    if (selTrack) {
+      selTrack.addEventListener('change', () => {
+        am.setBgmMode(selTrack.value);
+        if (selTrack.value === 'auto') am.syncWithGame(this.game);
+        this.refreshAudioUI();
+      });
+    }
+
+    // 輕量全域按鈕點擊音效
+    document.addEventListener('click', (e) => {
+      const btn = e.target.closest('button');
+      if (!btn || btn.disabled) return;
+      if (btn.id === 'btn-end-turn') return; // endTurn 已有戰鼓音效
+      am.playSfx('click');
+      if (am.unlocked && am.bgmEnabled) this.refreshAudioUI();
+    });
+
+    this.refreshAudioUI();
+  }
+
+  refreshAudioUI() {
+    const am = window.AudioManager;
+    if (!am) return;
+    const btnAudio = document.getElementById('btn-audio');
+    const chkBgm = document.getElementById('chk-bgm-enabled');
+    const chkSfx = document.getElementById('chk-sfx-enabled');
+    const rngBgm = document.getElementById('rng-bgm-vol');
+    const rngSfx = document.getElementById('rng-sfx-vol');
+    const valBgm = document.getElementById('val-bgm-vol');
+    const valSfx = document.getElementById('val-sfx-vol');
+    const selTrack = document.getElementById('sel-bgm-track');
+    const nowPlaying = document.getElementById('audio-now-playing');
+
+    const bgmPct = Math.round(am.bgmVolume * 100);
+    const sfxPct = Math.round(am.sfxVolume * 100);
+    if (chkBgm) chkBgm.checked = am.bgmEnabled;
+    if (chkSfx) chkSfx.checked = am.sfxEnabled;
+    if (rngBgm) rngBgm.value = String(bgmPct);
+    if (rngSfx) rngSfx.value = String(sfxPct);
+    if (valBgm) valBgm.textContent = `${bgmPct}%`;
+    if (valSfx) valSfx.textContent = `${sfxPct}%`;
+    if (selTrack) selTrack.value = am.bgmMode;
+    if (btnAudio) {
+      const muted = !am.bgmEnabled && !am.sfxEnabled;
+      btnAudio.textContent = muted ? '🔇 靜音' : (am.bgmEnabled ? '🔊 音效' : '🔉 僅音效');
+    }
+    if (nowPlaying) {
+      if (!am.bgmEnabled) {
+        nowPlaying.textContent = '♪ 背景音樂已關閉';
+      } else {
+        const meta = am.getTrackMeta(am.currentTrackId || am.desiredTrackId);
+        nowPlaying.textContent = am.unlocked ? `♪ 播放中：${meta.name}` : `♪ 待命：${meta.name}（點擊畫面啟動）`;
       }
     }
   }
